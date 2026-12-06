@@ -95,6 +95,8 @@ def build_tags(rec, front=True):
         if names:
             t["XMP-iptcExt:PersonInImage"] = names
             keywords += names
+        else:
+            t["XMP-iptcExt:PersonInImage"] = ""  # clear names inherited from the source scan
         boxed = [p for p in people if p.get("box")]
         if boxed and rec.get("_dims"):
             W, H = rec["_dims"]
@@ -116,11 +118,17 @@ def build_tags(rec, front=True):
         if people:
             notes.append("People: " + "; ".join(f"{p['name']} [{p['confidence']}] {p.get('basis', '')}"
                                                  for p in people))
+        if rec.get("caption"):
+            t["XMP-dc:Title"] = rec["caption"]
         if text:
             for tag in ("EXIF:ImageDescription", "XMP-dc:Description", "IPTC:Caption-Abstract"):
                 t[tag] = text
-        elif rec.get("caption"):
-            t["XMP-dc:Title"] = rec["caption"]
+        else:
+            # Source scans may carry an earlier caption in the description fields; the description
+            # is reserved for back text, so clear it (the caption goes to the title instead).
+            for tag in ("EXIF:ImageDescription", "XMP-dc:Description", "IPTC:Caption-Abstract"):
+                t[tag] = ""
+
         if rec.get("_back_name"):
             notes.append(f"Back scan: {rec['_back_name']}" + ("" if rec.get("keep_back") else " (source folder)"))
     else:
@@ -205,6 +213,15 @@ def main():
         print(r.stdout.strip())
         if r.returncode != 0 or r.stderr.strip():
             print(r.stderr.strip(), file=sys.stderr)
+        # JSON import writes "" instead of deleting; drop the emptied caption/name tags properly.
+        files = [x["SourceFile"] for x in payload]
+        subprocess.run(["exiftool", "-q", "-overwrite_original", "-m",
+                        "-if", 'defined $IFD0:ImageDescription and $IFD0:ImageDescription eq ""',
+                        "-IFD0:ImageDescription=", "-XMP-dc:Description=", "-IPTC:Caption-Abstract="] + files,
+                       capture_output=True, text=True)
+        subprocess.run(["exiftool", "-q", "-overwrite_original", "-m",
+                        "-if", 'defined $XMP-iptcExt:PersonInImage and $XMP-iptcExt:PersonInImage eq ""',
+                        "-XMP-iptcExt:PersonInImage="] + files, capture_output=True, text=True)
 
     cols = list(report[0].keys()) if report else []
     with open(out / "shoebox_report.csv", "w", newline="", encoding="utf-8") as f:

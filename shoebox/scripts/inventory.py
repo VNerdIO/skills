@@ -18,7 +18,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 from common import IMAGE_EXTS, ORIENTATION_TO_ROTATE_CW, contact_sheet, open_rgb, save_json, work_dir  # noqa: E402
 
-NAME_RE = re.compile(r"^(?P<stem>.+?)(?:_(?P<side>[abAB]))?$")
+NAME_RE = re.compile(r"^(?P<stem>.+?)(?:_(?P<side>[abAB]))?(?P<dup>\(\d+\))?$")  # "(1)" = duplicate-name copy, paired separately
 FRONT_PREVIEW = 1280
 BACK_PREVIEW = 2000  # larger so faint handwriting stays legible
 BLANK_INK = 0.0025   # fraction of dark pixels below which a back is probably blank
@@ -65,7 +65,7 @@ def main():
             continue
         m = NAME_RE.match(p.stem)
         side = (m.group("side") or "").lower()
-        key = (str(p.parent.relative_to(src)), m.group("stem"))
+        key = (str(p.parent.relative_to(src)), m.group("stem") + (m.group("dup") or ""))
         groups.setdefault(key, {})[{"a": "front", "b": "back", "": "original"}[side]] = p
 
     photos, orphans_back = [], []
